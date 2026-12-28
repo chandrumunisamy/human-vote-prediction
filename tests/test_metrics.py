@@ -1,4 +1,5 @@
 """Metrics: exact edge cases, agreement with scipy, and the worked example of audit/09 §3."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -12,7 +13,7 @@ def _random_simplex(rng: np.random.Generator, n: int, zeros: bool = True) -> np.
     x = rng.dirichlet([0.5, 0.5, 0.5], size=n)
     if zeros:
         mask = rng.random((n, 3)) < 0.15
-        mask[mask.all(axis=1)] = False                 # keep at least one positive entry
+        mask[mask.all(axis=1)] = False  # keep at least one positive entry
         x = np.where(mask, 0.0, x)
         x = x / x.sum(axis=1, keepdims=True)
     return x
@@ -43,7 +44,7 @@ def test_matches_scipy_on_random_pairs() -> None:
     P, Y = _random_simplex(rng, 1000), _random_simplex(rng, 1000)
     ref = np.array([jensenshannon(p, y, base=2) ** 2 for p, y in zip(P, Y)])
     assert np.max(np.abs(metrics.jsd2(P, Y) - ref)) < 1e-12
-    ref_dist = np.array([jensenshannon(p, y) for p, y in zip(P, Y)])        # natural-log JS distance
+    ref_dist = np.array([jensenshannon(p, y) for p, y in zip(P, Y)])  # natural-log JS distance
     assert np.max(np.abs(metrics.js_distance(P, Y) - ref_dist)) < 1e-12
 
 
@@ -93,7 +94,7 @@ def test_plurality_split_worked_example() -> None:
     share, split = metrics.jsd2_plurality_split(swapped, y, np.array([0]))
     assert share[0] == pytest.approx(0.0, abs=1e-15)
     assert split[0] == pytest.approx(metrics.jsd2(swapped, y)[0], abs=1e-12) and split[0] > 0
-    scaled = np.array([[0.80, 0.20 * 18 / 41, 0.20 * 23 / 41]])          # same 18:23 ratio in the rest
+    scaled = np.array([[0.80, 0.20 * 18 / 41, 0.20 * 23 / 41]])  # same 18:23 ratio in the rest
     share, split = metrics.jsd2_plurality_split(scaled, y, np.array([0]))
     assert split[0] == pytest.approx(0.0, abs=1e-15)
     assert share[0] == pytest.approx(metrics.jsd2(scaled, y)[0], abs=1e-12)
@@ -103,3 +104,12 @@ def test_plurality_labels_flags_ties() -> None:
     Y = np.array([[0.5, 0.3, 0.2], [0.4, 0.4, 0.2], [0.2, 0.3, 0.5]])
     top, unique = metrics.plurality_labels(Y)
     assert top.tolist() == [0, 0, 2] and unique.tolist() == [True, False, True]
+
+
+def test_distribution_values_must_be_finite():
+    import pytest
+    import numpy as np
+    from ladder.metrics import jsd2
+
+    with pytest.raises(ValueError, match="finite"):
+        jsd2(np.array([[np.nan, 1.0]]), np.array([[0.2, 0.8]]))

@@ -1,9 +1,10 @@
-"""Per-item metrics between predicted distributions P and human vote shares Y (plan/02_experiment_matrix.md §2).
+"""Per-item metrics between predicted distributions P and human vote shares Y.
 
 All functions take arrays of shape (N, 3) whose rows sum to 1 (column order e, n, c) and return one
 value per item, except ``entropy_corr`` which returns a single correlation. Average per-item values
 only *after* pairing two readers item by item (see ``ladder.stats``).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -15,7 +16,11 @@ def _check(P: np.ndarray, Y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     P = np.asarray(P, dtype=np.float64)
     Y = np.asarray(Y, dtype=np.float64)
     if P.shape != Y.shape or P.ndim != 2:
-        raise ValueError(f"expected two (N, K) arrays of the same shape, got {P.shape} and {Y.shape}")
+        raise ValueError(
+            f"expected two (N, K) arrays of the same shape, got {P.shape} and {Y.shape}"
+        )
+    if P.shape[1] == 0 or not np.isfinite(P).all() or not np.isfinite(Y).all():
+        raise ValueError("each row needs finite probabilities")
     if (P < 0).any() or (Y < 0).any():
         raise ValueError("probabilities must be non-negative")
     if not (np.allclose(P.sum(1), 1.0, atol=1e-6) and np.allclose(Y.sum(1), 1.0, atol=1e-6)):
@@ -43,9 +48,12 @@ def jsd2(P: np.ndarray, Y: np.ndarray) -> np.ndarray:
     JSD2(p, y) = 1/2 KL2(p || m) + 1/2 KL2(y || m),  m = (p + y) / 2.
     """
     P, Y = _check(P, Y)
-    M = 0.5 * (P + Y)
-    out = 0.5 * _kl2(P, M) + 0.5 * _kl2(Y, M)
-    return np.clip(out, 0.0, 1.0)                 # removes -1e-17 style rounding noise
+    # Compare both distributions to their midpoint. Equal distributions score zero.
+    midpoint = (P + Y) / 2
+    prediction_gap = _kl2(P, midpoint)
+    human_gap = _kl2(Y, midpoint)
+    divergence = (prediction_gap + human_gap) / 2
+    return np.clip(divergence, 0.0, 1.0)  # removes -1e-17 style rounding noise
 
 
 def js_distance(P: np.ndarray, Y: np.ndarray) -> np.ndarray:
@@ -81,7 +89,9 @@ def majority_correct(P: np.ndarray, Y: np.ndarray) -> np.ndarray:
     """
     P, Y = _check(P, Y)
     top = P.argmax(axis=1)
-    return np.isclose(Y[np.arange(len(Y)), top], Y.max(axis=1), rtol=0, atol=1e-12).astype(np.float64)
+    return np.isclose(Y[np.arange(len(Y)), top], Y.max(axis=1), rtol=0, atol=1e-12).astype(
+        np.float64
+    )
 
 
 def plurality_labels(Y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -92,7 +102,9 @@ def plurality_labels(Y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return top, n_top == 1
 
 
-def jsd2_plurality_split(P: np.ndarray, Y: np.ndarray, top: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def jsd2_plurality_split(
+    P: np.ndarray, Y: np.ndarray, top: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """Exact split of JSD2 into a plurality-share part and a minority-split part, per item.
 
     Group the three labels into two cells, T = {top} and R = the other two. Because the JSD midpoint

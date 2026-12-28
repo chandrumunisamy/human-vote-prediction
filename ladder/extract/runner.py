@@ -127,7 +127,11 @@ class Runner:
         with torch.no_grad():
             for i in range(0, len(chat_texts), self.gen_batch):
                 b = chat_texts[i:i + self.gen_batch]
-                enc = self.tok(b, return_tensors="pt", padding=True, add_special_tokens=False).to(self.dev)
+                # These decoder models accept token IDs and attention masks, not sentence-pair segment IDs.
+                enc = self.tok(
+                    b, return_tensors="pt", padding=True,
+                    add_special_tokens=False, return_token_type_ids=False,
+                ).to(self.dev)
                 g = self.model.generate(**enc, max_new_tokens=max_new, pad_token_id=self.tok.pad_token_id, **GEN_KWARGS)
                 outs += self.tok.batch_decode(g[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
         return outs
